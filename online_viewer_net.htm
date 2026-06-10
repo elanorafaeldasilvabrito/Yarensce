@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>❤️ Para Yara - I LOVE YOU</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0d0d1a, #1a0a2e, #2d1040);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Georgia', serif;
+            overflow: hidden;
+        }
+
+        .container {
+            text-align: center;
+        }
+
+        canvas {
+            display: block;
+            border-radius: 20px;
+            box-shadow: 0 0 40px rgba(255, 51, 102, 0.3);
+            cursor: pointer;
+        }
+
+        .hint {
+            color: #ff99bb;
+            font-size: 1rem;
+            margin-top: 15px;
+            letter-spacing: 2px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <canvas id="game"></canvas>
+        <p class="hint">✨ Clique no centro do coração ✨</p>
+    </div>
+
+    <script>
+        // Configuração do canvas
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 800;
+        canvas.height = 650;
+
+        // Estado do jogo
+        let particles = [];
+        let smallHearts = [];
+        let showMessage = false;
+        let messageAlpha = 0;
+        let time = 0;
+
+        // ==================== FUNÇÕES DO CORAÇÃO ====================
+
+        // Ponto na curva do coração (fórmula matemática)
+        function heartPoint(t, scale = 1) {
+            const x = 16 * Math.pow(Math.sin(t), 3);
+            const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+            return {
+                x: x * scale * 15 + canvas.width / 2,
+                y: -y * scale * 15 + canvas.height / 2 - 30
+            };
+        }
+
+        // Verifica se um ponto está dentro do coração
+        function isInsideHeart(px, py) {
+            const dx = (px - canvas.width / 2) / (15 * 1.05);
+            const dy = -(py - canvas.height / 2 + 30) / (15 * 1.05);
+            return Math.pow(dx * dx + dy * dy - 1, 3) - dx * dx * dy * dy * dy <= 0;
+        }
+
+        // ==================== PARTÍCULAS ====================
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 4 + 2;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 4 + 2;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.color = color || `hsl(${Math.random() * 30 + 340}, 100%, ${Math.random() * 30 + 60}%)`;
+                this.life = 1;
+                this.decay = Math.random() * 0.02 + 0.015;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.05;
+                this.life -= this.decay;
+                this.size *= 0.995;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            isDead() {
+                return this.life <= 0 || this.size <= 0.5;
+            }
+        }
+
+        // ==================== DESENHO DO CORAÇÃO DE TEXTO ====================
+
+        function drawHeartOutline() {
+            // Desenha "I LOVE YOU" ao redor do contorno em 3 camadas
+            const layers = [
+                { scale: 1.0, fontSize: 16, color: '#ff3366', alpha: 0.95 },
+                { scale: 0.92, fontSize: 14, color: '#ff5577', alpha: 0.75 },
+                { scale: 0.84, fontSize: 12, color: '#ff7799', alpha: 0.55 }
+            ];
+
+            layers.forEach(layer => {
+                const text = "I LOVE YOU ";
+                const points = 300;
+
+                for (let i = 0; i < points; i++) {
+                    const t = (i / points) * Math.PI * 2;
+
+                    // Pula o topo do coração para evitar texto amontoado
+                    if (t > 2.9 && t < 3.4) continue;
+                    if (t > 5.9 && t < 0.4) continue;
+
+                    const pos = heartPoint(t, layer.scale);
+
+                    // Calcula ângulo da tangente
+                    const dt = 0.001;
+                    const next = heartPoint(t + dt, layer.scale);
+                    const angle = Math.atan2(next.y - pos.y, next.x - pos.x);
+
+                    const charIndex = i % text.length;
+                    const char = text[charIndex];
+
+                    ctx.save();
+                    ctx.translate(pos.x, pos.y);
+                    ctx.rotate(angle);
+                    ctx.globalAlpha = layer.alpha;
+                    ctx.fillStyle = layer.color;
+                    ctx.font = `bold ${layer.fontSize}px Georgia`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.shadowColor = 'rgba(255, 80, 130, 0.4)';
+                    ctx.shadowBlur = 3;
+                    ctx.fillText(char, 0, 0);
+                    ctx.restore();
+                }
+            });
+
+            // Coraçãozinhos decorativos na borda externa
+            for (let i = 0; i < 35; i++) {
+                const t = (i / 35) * Math.PI * 2;
+                if (t > 2.8 && t < 3.5) continue;
+                if (t > 5.8 && t < 0.5) continue;
+
+                const pos = heartPoint(t, 1.08);
+                ctx.save();
+                ctx.globalAlpha = 0.7;
+                ctx.font = '16px Arial';
+                ctx.fillText('❤', pos.x - 8, pos.y + 6);
+                ctx.restore();
+            }
+        }
+
+        function drawCenterText() {
+            const pulse = 1 + Math.sin(time * 3) * 0.04;
+            const glow = 0.5 + Math.sin(time * 2) * 0.2;
+
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2 - 30);
+            ctx.scale(pulse, pulse);
+            ctx.globalAlpha = glow;
+
+            // Sombra
+            ctx.shadowColor = 'rgba(255, 51, 102, 0.6)';
+            ctx.shadowBlur = 25;
+
+            // Texto
+            ctx.fillStyle = '#ff4477';
+            ctx.font = 'bold 48px Georgia';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('I LOVE YOU', 0, 0);
+
+            // Brilho
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.fillText('I LOVE YOU', -1, -1);
+
+            ctx.restore();
+        }
+
+        // ==================== DESENHO DO LOGO ROBLOX ====================
+
+        function drawRobloxLogo(x, y, size) {
+            ctx.save();
+            ctx.translate(x, y);
+            const s = size / 80;
+
+            // Sombra
+            ctx.shadowColor = 'rgba(0,0,0,0.4)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetY = 3;
+
+            // Quadrado cinza do logo
+            ctx.rotate(Math.PI / 4)
+            ctx.fillStyle = '#e0e0e0';
+            ctx.strokeStyle = '#999';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.roundRect(-40 * s, -40 * s, 80 * s, 80 * s, 0 * s);
+            ctx.fill();
+            ctx.stroke();
+
+            // Quadrado interno rotacionado (símbolo Roblox)
+            ctx.save();
+            ctx.translate(0, -2 * s);
+            ctx.rotate(Math.PI / 3);
+            ctx.fillStyle = '#e0e0e0';
+            ctx.strokeStyle = '#666';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-15 * s, -15 * s, 30 * s, 30 * s, 0 * s);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+
+            // Texto ROBLOX
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 12px Arial';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowBlur = 5;
+            ctx.fillText('ROBLOX', 0, 70 * s);
+
+            ctx.restore();
+        }
+
+        // ==================== DESENHO DO CORAÇÃOZINHO FOFO ====================
+
+        function drawCuteHeart(x, y, size) {
+            ctx.save();
+            ctx.translate(x, y);
+            const s = size / 20;
+
+            ctx.shadowColor = 'rgba(255, 51, 102, 0.5)';
+            ctx.shadowBlur = 10;
+
+            // Coração
+            ctx.fillStyle = '#ff3366';
+            ctx.beginPath();
+            ctx.moveTo(0, -6 * s);
+            ctx.bezierCurveTo(-10 * s, -14 * s, -16 * s, -2 * s, 0, 8 * s);
+            ctx.bezierCurveTo(16 * s, -2 * s, 10 * s, -14 * s, 0, -6 * s);
+            ctx.closePath();
+            ctx.fill();
+
+            // Brilho
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.beginPath();
+            ctx.arc(-3 * s, -6 * s, 3 * s, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Borda
+            ctx.strokeStyle = '#cc0033';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // ==================== PAINEL DE MENSAGEM ====================
+
+        function drawMessagePanel() {
+            if (messageAlpha <= 0) return;
+
+            ctx.save();
+            ctx.globalAlpha = messageAlpha;
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const pw = 500;
+            const ph = 340;
+
+            // Fundo do painel
+            ctx.shadowColor = 'rgba(0,0,0,0.6)';
+            ctx.shadowBlur = 30;
+            ctx.shadowOffsetY = 8;
+
+            const grad = ctx.createLinearGradient(cx, cy - ph / 2, cx, cy + ph / 2);
+            grad.addColorStop(0, '#2a1535');
+            grad.addColorStop(0.5, '#1e1028');
+            grad.addColorStop(1, '#150d20');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 18);
+            ctx.fill();
+
+            // Borda
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.strokeStyle = 'rgba(255, 102, 153, 0.6)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Linha decorativa
+            const lineGrad = ctx.createLinearGradient(cx - pw / 2, 0, cx + pw / 2, 0);
+            lineGrad.addColorStop(0, 'transparent');
+            lineGrad.addColorStop(0.5, 'rgba(255,102,153,0.5)');
+            lineGrad.addColorStop(1, 'transparent');
+            ctx.strokeStyle = lineGrad;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(cx - pw / 2 + 40, cy - ph / 2 + 40);
+            ctx.lineTo(cx + pw / 2 - 40, cy - ph / 2 + 40);
+            ctx.stroke();
+
+            // Coraçãozinho no topo
+            drawCuteHeart(cx, cy - ph / 2 + 25, 22);
+
+            // Logo Roblox
+            drawRobloxLogo(cx - pw / 2 + 70, cy - ph / 2 + 95, 45);
+
+            // Textos
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.shadowColor = 'rgba(0,0,0,0.3)';
+            ctx.shadowBlur = 3;
+
+            const lines = [
+                { text: '💖 Olá! Meu nome é Yara 💖', y: -100, font: 'bold 20px Georgia', color: '#ff6699' },
+                { text: '', y: -75, font: '14px Georgia', color: '#fff' },
+                { text: 'Tenho irmãos e irmãs chamadas(os):', y: -60, font: '15px Georgia', color: '#ffccdd' },
+                { text: '', y: -42, font: '12px Georgia', color: '#fff' },
+                { text: 'Andressa, Thalia, Jessica', y: -30, font: 'bold 17px Georgia', color: '#ffffff' },
+                { text: 'Matheus, Yuri e Ygor', y: -5, font: 'bold 17px Georgia', color: '#ffffff' },
+                { text: '', y: 20, font: '12px Georgia', color: '#fff' },
+                { text: '🎮 E gosto de jogar Roblox! 🎮', y: 40, font: 'italic 17px Georgia', color: '#ffcc88' },
+            ];
+
+            lines.forEach(line => {
+                if (line.text === '') return;
+                ctx.fillStyle = line.color;
+                ctx.font = line.font;
+                ctx.fillText(line.text, cx, cy + line.y);
+            });
+
+            // Coraçãozinho decorativo
+            drawCuteHeart(cx + pw / 2 - 50, cy + ph / 2 - 50, 25);
+
+            ctx.restore();
+        }
+
+        // ==================== LOOP PRINCIPAL ====================
+
+        function draw() {
+            time += 0.016;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Fundo
+            const bg = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, 50, canvas.width / 2, canvas.height / 2, 500);
+            bg.addColorStop(0, '#2d1835');
+            bg.addColorStop(0.5, '#1a0e22');
+            bg.addColorStop(1, '#0a0612');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Brilho atrás do coração
+            if (showMessage) {
+                const glow = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2 - 30, 100, canvas.width / 2, canvas.height / 2 - 30, 350);
+                glow.addColorStop(0, 'rgba(255, 80, 130, 0.25)');
+                glow.addColorStop(1, 'transparent');
+                ctx.fillStyle = glow;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // Corações pequenos flutuantes
+            smallHearts.forEach(h => {
+                h.y -= h.speed;
+                h.x += Math.sin(h.y * 0.02 + h.offset) * 0.3;
+                ctx.save();
+                ctx.globalAlpha = h.alpha;
+                ctx.font = `${h.size}px Arial`;
+                ctx.fillText('❤', h.x, h.y);
+                ctx.restore();
+            });
+            smallHearts = smallHearts.filter(h => h.y > -50);
+
+            // Contorno do coração com texto
+            drawHeartOutline();
+
+            // Texto central
+            drawCenterText();
+
+            // Partículas
+            particles.forEach(p => {
+                p.update();
+                p.draw(ctx);
+            });
+            particles = particles.filter(p => !p.isDead());
+
+            // Painel de mensagem
+            if (showMessage) {
+                messageAlpha += 0.03;
+                if (messageAlpha > 1) messageAlpha = 1;
+                drawMessagePanel();
+            }
+
+            requestAnimationFrame(draw);
+        }
+
+        // ==================== EVENTO DE CLIQUE ====================
+
+        canvas.addEventListener('click', function(e) {
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+
+            console.log('Clique em:', mx, my);
+
+            // Verifica se clicou dentro do coração
+            if (isInsideHeart(mx, my)) {
+                console.log('✅ DENTRO do coração!');
+
+                // Mostra mensagem
+                if (!showMessage) {
+                    showMessage = true;
+                    messageAlpha = 0;
+                }
+
+                // Partículas no ponto do clique
+                for (let i = 0; i < 60; i++) {
+                    particles.push(new Particle(mx, my, null));
+                }
+
+                // Partículas ao redor do coração
+                for (let i = 0; i < 20; i++) {
+                    const t = Math.random() * Math.PI * 2;
+                    const pos = heartPoint(t, 1.05);
+                    particles.push(new Particle(pos.x, pos.y, '#ff6699'));
+                }
+
+                // Corações flutuantes
+                for (let i = 0; i < 10; i++) {
+                    smallHearts.push({
+                        x: mx + (Math.random() - 0.5) * 300,
+                        y: my + (Math.random() - 0.5) * 200,
+                        size: Math.random() * 18 + 10,
+                        speed: Math.random() * 1 + 0.5,
+                        alpha: Math.random() * 0.5 + 0.4,
+                        offset: Math.random() * 100
+                    });
+                }
+
+                // Efeito flash
+                canvas.style.filter = 'brightness(1.4)';
+                setTimeout(() => canvas.style.filter = 'brightness(1)', 150);
+            } else {
+                console.log('❌ FORA do coração');
+            }
+        });
+
+        // Adiciona corações flutuantes iniciais
+        for (let i = 0; i < 15; i++) {
+            smallHearts.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: Math.random() * 14 + 8,
+                speed: Math.random() * 0.6 + 0.2,
+                alpha: Math.random() * 0.4 + 0.3,
+                offset: Math.random() * 100
+            });
+        }
+
+        // Polyfill roundRect
+        if (!ctx.roundRect) {
+            ctx.roundRect = function(x, y, w, h, r) {
+                if (typeof r === 'number') r = { tl: r, tr: r, br: r, bl: r };
+                ctx.beginPath();
+                ctx.moveTo(x + r.tl, y);
+                ctx.lineTo(x + w - r.tr, y);
+                ctx.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+                ctx.lineTo(x + w, y + h - r.br);
+                ctx.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+                ctx.lineTo(x + r.bl, y + h);
+                ctx.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+                ctx.lineTo(x, y + r.tl);
+                ctx.quadraticCurveTo(x, y, x + r.tl, y);
+                ctx.closePath();
+            };
+        }
+
+        // Inicia
+        draw();
+        console.log('🎮 Jogo pronto! Clique no coração!');
+        console.log('💖 Para Yara: Andressa, Thalia, Jessica, Matheus, Yuri e Ygor');
+    </script>
+</body>
+</html>
